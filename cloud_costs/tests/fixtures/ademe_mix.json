@@ -1,0 +1,58 @@
+{
+ "results": [
+  {
+   "Nom_base_français": "Electricité",
+   "Nom_attribut_français": "2023 - mix moyen",
+   "Nom_frontière_français": "consommation",
+   "Total_poste_non_décomposé": 0.058,
+   "Unité_français": "kgCO2e/kWh",
+   "Statut_de_l'élément": "Valide générique",
+   "Identifiant_de_l'élément": "43273"
+  },
+  {
+   "Nom_base_français": "Electricité",
+   "Nom_attribut_français": "2024 - mix moyen",
+   "Nom_frontière_français": "consommation",
+   "Total_poste_non_décomposé": 0.0519,
+   "Unité_français": "kgCO2e/kWh",
+   "Statut_de_l'élément": "Valide générique",
+   "Identifiant_de_l'élément": "43642"
+  },
+  {
+   "Nom_base_français": "Electricité",
+   "Nom_attribut_français": "2015 - mix moyen",
+   "Nom_frontière_français": "consommation",
+   "Total_poste_non_décomposé": 0.0704,
+   "Unité_français": "kgCO2e/kWh",
+   "Statut_de_l'élément": "Archivé",
+   "Identifiant_de_l'élément": "26600"
+  },
+  {
+   "Nom_base_français": "Électricité",
+   "Nom_attribut_français": "photovoltaïque",
+   "Nom_frontière_français": "Fabrication France",
+   "Total_poste_non_décomposé": 0.0252,
+   "Unité_français": "kgCO2e/kWh",
+   "Statut_de_l'élément": "Valide générique",
+   "Identifiant_de_l'élément": "34722"
+  },
+  {
+   "Nom_base_français": "Électricité",
+   "Nom_attribut_français": "mix moyen",
+   "Nom_frontière_français": null,
+   "Total_poste_non_décomposé": 0.0791,
+   "Unité_français": "kgCO2e/kWh",
+   "Statut_de_l'élément": "Valide générique",
+   "Identifiant_de_l'élément": "15591"
+  },
+  {
+   "Nom_base_français": "Electricité",
+   "Nom_attribut_français": "2023 - usage : Autres (BTP. recherche. armée. etc.)",
+   "Nom_frontière_français": "consommation (Méthode moyenne)",
+   "Total_poste_non_décomposé": 0.057,
+   "Unité_français": "kgCO2e/kWh",
+   "Statut_de_l'élément": "Valide générique",
+   "Identifiant_de_l'élément": "43275"
+  }
+ ]
+}
