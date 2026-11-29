@@ -108,7 +108,7 @@ st.sidebar.markdown(
 # ---------------------------------------------------------------------------
 # Sidebar — navigation  (page persisted via URL query param)
 # ---------------------------------------------------------------------------
-PAGES = ["Input Configuration", "Pipeline", "Cost Analysis", "Signature Viewer", "Profile Sweep", "Scenario Analysis", "Predict", "History"]
+PAGES = ["Input Configuration", "Pipeline", "Cost Analysis", "Signature Viewer", "Profile Sweep", "Scenario Analysis", "Cluster Sizing", "Predict", "History"]
 
 # On refresh the browser re-sends the URL, so read the query param first
 _qp_page = st.query_params.get("page", "")
@@ -185,6 +185,7 @@ page_subtitles = {
     "Cost Analysis":       "Visualize and compare cost results",
     "Signature Viewer":    "Draw, navigate and compare the generated data models",
     "Scenario Analysis":   "Create parameter variations and compare model rankings",
+    "Cluster Sizing":      "Optimize server count and schema under SLA, budget, and CO2 limits",
     "Profile Sweep":       "Generate parametric profiles for ML training data",
     "Predict":             "Live cost prediction from schema + workload (trained model)",
     "History":             "Manage saved snapshots",
@@ -222,6 +223,9 @@ elif page == "Scenario Analysis":
 elif page == "Profile Sweep":
     from views import sweep
     sweep.render()
+elif page == "Cluster Sizing":
+    from views import cluster_sizing
+    cluster_sizing.render()
 elif page == "Predict":
     from views import predict
     predict.render()
