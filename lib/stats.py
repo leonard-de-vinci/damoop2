@@ -83,3 +83,96 @@ def model_stats(model: Model, stats: Stats, step: int = 0) -> list[dict]:
                 "Volume (GB)": counts[c.name] * size / 1e9,
             })
     return rows
+
+
+# --------------------------------------------------------------------------
+# Extra statistics: copies of each concept, nested lists, the 16 MB limit,
+# and "what if" overrides of row counts and attribute sizes.
+# --------------------------------------------------------------------------
+MONGO_LIMIT = 16 * 1024 * 1024  # largest BSON document MongoDB accepts
+
+
+def with_overrides(stats: Stats, counts: dict | None = None, sizes: dict | None = None) -> Stats:
+    """Copy of stats with other base row counts and/or attribute sizes.
+
+    counts gives the first-volume row count of a concept; a concept given as a
+    range keeps its x10 steps from the new start.
+    """
+    volumes = {}
+    for c, v in stats.volumes.items():
+        new = (counts or {}).get(c)
+        volumes[c] = [x * new / v[0] for x in v] if new and v[0] else list(v)
+    return Stats(stats.servers, volumes, {**stats.sizes, **(sizes or {})})
+
+
+def _places(fields, entity, parent_docs, where, counts, out, kind):
+    """Walk one document shape and record every place a concept is stored."""
+    attrs = [f for f in fields if isinstance(f, str)]
+    out.append({"entity": entity, "where": where, "kind": kind, "stored": parent_docs, "attributes": attrs})
+    for f in fields:
+        if isinstance(f, str):
+            continue
+        per_parent = counts[f.entity] / counts[entity] if f.multiplicity == "list" else 1
+        _places(f.fields, f.entity, parent_docs * per_parent, f"{where} › {f.entity}", counts, out, f.multiplicity)
+
+
+def concept_copies(model: Model, stats: Stats, step: int = 0) -> list[dict]:
+    """Where each concept is stored, how many times, and how much it weighs there."""
+    counts = counts_at(stats, step)
+    places = []
+    for c in model.collections:
+        for i, part in enumerate(c.parts):
+            where = c.name if len(c.parts) == 1 else f"{c.name} (part {i + 1})"
+            _places(part, c.name, counts[c.name], where, counts, places, "collection")
+    rows = []
+    for p in places:
+        own = sum(stats.sizes.get(a, 0) for a in p["attributes"])
+        real = counts[p["entity"]]
+        rows.append({
+            "Concept": p["entity"],
+            "Stored in": p["where"],
+            "As": p["kind"],
+            "Stored copies": p["stored"],
+            "Real entities": real,
+            "Duplication": p["stored"] / real if real else 0,
+            "Bytes": p["stored"] * own,
+        })
+    return rows
+
+
+def nesting(model: Model, stats: Stats, step: int = 0) -> list[dict]:
+    """Every nested concept: average items per parent document and their weight."""
+    counts = counts_at(stats, step)
+    rows = []
+
+    def walk(fields, entity, where):
+        for f in fields:
+            if isinstance(f, str):
+                continue
+            items = counts[f.entity] / counts[entity] if f.multiplicity == "list" else 1
+            one = doc_size(f.fields, f.entity, counts, stats.sizes)
+            rows.append({
+                "Nested": f.entity,
+                "In": where,
+                "As": f.multiplicity,
+                "Items per parent doc": items,
+                "Item size (B)": one,
+                "Weight per parent doc (B)": items * one,
+            })
+            walk(f.fields, f.entity, f"{where} › {f.entity}")
+
+    for c in model.collections:
+        for part in c.parts:
+            walk(part, c.name, c.name)
+    return rows
+
+
+def largest_document(model: Model, stats: Stats, step: int = 0) -> tuple[str, float]:
+    """Heaviest average document of the model and its collection (part)."""
+    best = ("", 0.0)
+    for r in model_stats(model, stats, step):
+        name = r["Collection"] + (f" (part {r['Part']})" if sum(
+            x["Collection"] == r["Collection"] for x in model_stats(model, stats, step)) > 1 else "")
+        if r["Doc size (B)"] > best[1]:
+            best = (name, r["Doc size (B)"])
+    return best

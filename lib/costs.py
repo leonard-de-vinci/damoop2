@@ -28,6 +28,13 @@ def load_costs(path: Path | str = COSTS_FILE) -> pd.DataFrame | None:
     return pd.read_csv(path).rename(columns=COLUMNS)
 
 
+def from_frame(df: pd.DataFrame) -> pd.DataFrame | None:
+    """Same table from a frame built by lib.parse_costs (what Cost Analysis loads)."""
+    if df is None or df.empty or "xml_file" not in df.columns:
+        return None
+    return df.rename(columns=COLUMNS)
+
+
 def costs_at(df: pd.DataFrame, volume: float, servers: float) -> pd.DataFrame:
     """One row per model for a given volume and number of servers, indexed by model key."""
     sub = df[(df.data_volume == volume) & (df.servers == servers)]
