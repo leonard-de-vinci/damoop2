@@ -224,10 +224,14 @@ def goto(i):
     st.session_state.sv_kind = "All"
 
 
-def open_cost_analysis(keys):
+def open_cost_analysis(labels):
+    """Jump to Cost Analysis, Compare tab, with these models selected (labels like "M99")."""
     st.session_state["active_page"] = "Cost Analysis"
-    st.session_state.pop("nav_radio", None)  # the menu rebuilds itself on the new page
-    st.session_state["cmp_models"] = keys
+    st.session_state["nav_radio"] = "Cost Analysis"   # the sidebar menu itself must switch, or it sends us back
+    st.session_state["cmp_models"] = labels
+    st.session_state["pills_cost_tab"] = "Compare"
+    st.query_params["cost_tab"] = "Compare"
+    st.toast(f"Comparing {' and '.join(labels)} in Cost Analysis")
 
 
 def heading(text):
@@ -423,7 +427,7 @@ def render() -> None:
                        f"{short(here[name])} {unit}", delta, delta_color="inverse")
         b1, b2 = st.columns([3, 9], vertical_alignment="center")
         b1.button("Open in Cost Analysis", key="sv_to_ca", on_click=open_cost_analysis,
-                  args=([model_key(model)] + ([model_key(other)] if other else []),),
+                  args=([f"M{model.index}"] + ([f"M{other.index}"] if other else []),),
                   help="Opens the Cost Analysis page with these models selected for comparison")
         b2.caption(f"Costs from {cost_source}, same source as Cost Analysis.")
 

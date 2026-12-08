@@ -118,11 +118,13 @@ if _qp_page in PAGES and "active_page" not in st.session_state:
 if "active_page" not in st.session_state:
     st.session_state["active_page"] = PAGES[0]
 
+# Other pages can switch page by setting nav_radio; only give an index the first time.
+_nav_index = {} if "nav_radio" in st.session_state else {"index": PAGES.index(st.session_state["active_page"])}
 page = st.sidebar.radio(
     "Navigation", PAGES,
-    index=PAGES.index(st.session_state["active_page"]),
     label_visibility="collapsed",
-    key="nav_radio"
+    key="nav_radio",
+    **_nav_index,
 )
 st.session_state["active_page"] = page
 
