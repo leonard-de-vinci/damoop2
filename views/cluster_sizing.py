@@ -1,257 +1,132 @@
-"""WP1: Interactive Cluster Sizing & Joint (Cloud, Model, N) Optimization."""
+"""WP1: Simple Pre-Simulation Cluster Dimensioning UI."""
 from __future__ import annotations
 
-import hashlib
 import json
-import subprocess
 from datetime import datetime, timezone
-from pathlib import Path
+
 import pandas as pd
 import streamlit as st
 
 from lib.cluster_sizing import (
-    DEFAULT_CANDIDATE_SERVERS,
-    load_provider_tiers,
-    recommend_model_and_cluster,
+    MongoSizingParams,
+    apply_servers_to_config,
+    compute_mongo_volumes,
+    evaluate_sizing_policies,
+    load_wp2_instances,
+    parse_workload_from_inputs,
 )
 from lib.constants import PROJECT_ROOT
-from lib.data_loading import get_active_dms_dir, load_live_data
 
-
-GOAL_PRESETS: dict[str, tuple[float, float, float]] = {
-    "Balanced (Best Overall Trade-off)": (0.40, 0.30, 0.30),
-    "Fastest Speed (Minimum Latency)": (0.80, 0.10, 0.10),
-    "High Speed (Within 1% of Fastest)": (0.70, 0.15, 0.15),
-    "Lowest Financial Cost (Budget First)": (0.10, 0.80, 0.10),
-    "Lowest Carbon Footprint (Green First)": (0.10, 0.10, 0.80),
+SIMPLE_POLICY_LABELS = {
+    "P1: Warm-Start (All Data + Indexes)": "P2: MongoDB Atlas Warm-Start (Working Set + Indexes in 60% RAM)",
+    "P2: Baseline (RAM & 3x Disk) × 2": "P1: Supervisor Formula (vol_DB in RAM & 3x Storage) * 2",
+    "P3: Sharded (3 Nodes / Shard)": "P3: Sharded Replica-Set Topology (Shards * RF=3)",
+    "P4: Hot-Index (Indexes + 25% Data)": "P4: Hot-Index Working Set (Indexes + 25% Hot Docs in RAM)",
 }
-
-SERVER_RANGE_OPTIONS: dict[str, int] = {
-    "Any (1 – 10,000 servers)": 10_000,
-    "Small Cluster (1 – 16 servers)": 16,
-    "Medium Cluster (1 – 64 servers)": 64,
-    "Large Cluster (1 – 256 servers)": 256,
-    "Enterprise Cluster (1 – 1,000 servers)": 1_000,
-}
-
-
-def _load_dataset() -> tuple[pd.DataFrame, str, Path | None]:
-    bust = st.session_state.get("data_bust", "init")
-    dms_dir = get_active_dms_dir()
-    df_live, _ = load_live_data(bust, str(dms_dir))
-    if not df_live.empty:
-        return df_live, "Active Pipeline Run", dms_dir
-    for fallback in [
-        PROJECT_ROOT / "Output" / "costs_TPC_C.csv",
-        PROJECT_ROOT / "costs_TPC_C.csv",
-        Path("costs_TPC_C.csv"),
-        PROJECT_ROOT / "data" / "costs_TPC_C.csv",
-    ]:
-        if fallback.exists():
-            return pd.read_csv(fallback), f"Benchmark ({fallback.name})", fallback
-    return pd.DataFrame(), "", None
-
-
-def _fmt_eur(v: float) -> str:
-    if v >= 1e9:
-        return f"{v/1e9:,.2f}B EUR"
-    if v >= 1e6:
-        return f"{v/1e6:,.2f}M EUR"
-    if v >= 1e3:
-        return f"{v/1e3:,.2f}K EUR"
-    return f"{v:,.2f} EUR"
-
-
-def _build_traceability_payload(
-    df_vol: pd.DataFrame,
-    source_name: str,
-    source_path: Path | None,
-    selected_vol: int,
-    selected_tier: str,
-    goal: str,
-    candidate_servers: list[int],
-    top_df: pd.DataFrame,
-) -> str:
-    data_hash = hashlib.sha256(
-        pd.util.hash_pandas_object(df_vol, index=True).values.tobytes()
-    ).hexdigest()[:16]
-
-    jar_files = sorted(p.name for p in PROJECT_ROOT.glob("*.jar"))
-    try:
-        java_ver = subprocess.check_output(
-            ["java", "-version"], stderr=subprocess.STDOUT, text=True, timeout=2
-        ).splitlines()[0]
-    except Exception:
-        java_ver = "unavailable"
-
-    payload = {
-        "timestamp_utc": datetime.now(timezone.utc).isoformat(),
-        "traceability": {
-            "source_name": source_name,
-            "source_path": str(source_path) if source_path else None,
-            "workload_data_hash_sha256_16": data_hash,
-            "jars_present": jar_files,
-            "java_runtime": java_ver,
-        },
-        "configuration": {
-            "workload_data_volume_wh": int(selected_vol),
-            "cloud_provider_selection": selected_tier,
-            "optimization_goal": goal,
-            "candidate_server_counts": candidate_servers,
-        },
-        "top_recommendations": top_df[
-            ["cloud_tier", "xml_file", "servers", "total_time_cost", "total_financial_cost", "total_environmental_cost"]
-        ].to_dict(orient="records"),
-    }
-    return json.dumps(payload, indent=2)
 
 
 def render() -> None:
-    df, source_name, source_path = _load_dataset()
-    if df.empty:
-        st.warning("No cost simulation data found. Run the Pipeline or place costs_TPC_C.csv in the project root.")
-        return
+    st.markdown("### Cluster Sizing Calculator")
+    st.caption("Calculate how many cloud servers your database needs before running DaMoOp's cost simulator.")
 
-    volumes = sorted(df["data_volume"].dropna().unique().astype(int).tolist())
-    tiers = load_provider_tiers(PROJECT_ROOT / "providers_db" / "providers.db")
-    tier_map = {t["label"]: t for t in tiers}
+    specs = parse_workload_from_inputs()
+    instances = load_wp2_instances(PROJECT_ROOT / "providers_db" / "providers.db")
+    instance_map = {inst["label"]: inst for inst in instances}
 
-    # --- STEP 1: CLEAR USER REQUIREMENTS (INCLUDING SERVER RANGE) ---
-    st.markdown("### ")
-    c1, c2, c3, c4 = st.columns([1.05, 1.35, 1.35, 1.15])
+    # --- STEP 1: ONLY 3 SIMPLE CHOICES ---
+    c1, c2, c3 = st.columns([1.0, 1.4, 1.2])
     with c1:
-        selected_vol = st.selectbox(
-            "Workload Data Size",
-            volumes,
-            index=min(2, len(volumes) - 1),
-            format_func=lambda v: f"{v:,} wh (~{v // 10:,} GB)" if v < 10_000 else f"{v:,} wh (~{v / 10_000:,.1f} TB)",
-        )
+        scale_labels = {f"{s.warehouse_count:,} warehouses ({s.raw_data_gb:,.1f} GB)": s for s in specs}
+        selected_scale = scale_labels[st.selectbox("1. Database Size", list(scale_labels.keys()))]
     with c2:
-        auto_label = "Auto-Select Best Instance (All WP2 Providers)"
-        selected_tier_label = st.selectbox(
-            "Cloud Provider & Instance (WP2)",
-            [auto_label] + list(tier_map.keys()),
-            index=0,
-        )
+        selected_inst = instance_map[st.selectbox("2. Cloud Server (WP2)", list(instance_map.keys()))]
     with c3:
-        goal = st.selectbox("What matters most to you?", list(GOAL_PRESETS.keys()))
-    with c4:
-        server_range_label = st.selectbox("Server Count Range", list(SERVER_RANGE_OPTIONS.keys()), index=0)
+        policy_choice = st.selectbox("3. Sizing Rule", list(SIMPLE_POLICY_LABELS.keys()))
+        internal_policy = SIMPLE_POLICY_LABELS[policy_choice]
 
-    max_srv = SERVER_RANGE_OPTIONS[server_range_label]
-    candidate_servers = [s for s in DEFAULT_CANDIDATE_SERVERS if s <= max_srv] or [DEFAULT_CANDIDATE_SERVERS[0]]
+    # --- OPTIONAL ADVANCED SETTINGS (COLLAPSED BY DEFAULT) ---
+    with st.expander("Advanced MongoDB Settings (60% RAM / 60% SSD Caps)", expanded=False):
+        a1, a2, a3, a4 = st.columns(4)
+        node_ssd_gb = a1.number_input("SSD per Server (GB)", min_value=50.0, max_value=16000.0, value=500.0, step=50.0)
+        ram_cap = a2.slider("Max RAM Used", 0.40, 0.80, 0.60, 0.05)
+        storage_cap = a3.slider("Max SSD Used", 0.40, 0.80, 0.60, 0.05)
+        compression_ratio = a4.slider("Disk Compression", 0.20, 1.00, 0.50, 0.05)
 
-    weights = GOAL_PRESETS[goal]
-    df_vol = df[df["data_volume"] == selected_vol].copy()
-    target_tiers = tiers if selected_tier_label == auto_label else [tier_map[selected_tier_label]]
+    params = MongoSizingParams(
+        node_ssd_gb=float(node_ssd_gb),
+        ram_utilization_cap=ram_cap,
+        storage_utilization_cap=storage_cap,
+        compression_ratio=compression_ratio,
+    )
 
-    all_candidates: list[pd.DataFrame] = []
-    for t in target_tiers:
-        sub = recommend_model_and_cluster(
-            df_vol,
-            tier=t,
-            candidate_servers=candidate_servers,
-            weights=weights,
-            max_time=None,
-            max_fin=None,
-            max_env=None,
-            top_k=len(df_vol),
-        )
-        if not sub.empty:
-            sub = sub.copy()
-            sub["cloud_tier"] = t["label"]
-            all_candidates.append(sub)
+    vols = compute_mongo_volumes(selected_scale, params)
+    policy_df = evaluate_sizing_policies(selected_scale, selected_inst, params)
+    chosen_row = policy_df[policy_df["policy"] == internal_policy].iloc[0]
+    rec_servers = int(chosen_row["servers"])
 
-    if not all_candidates:
-        st.info("No matching setups available for this configuration.")
-        return
-
-    ranked_df = pd.concat(all_candidates, ignore_index=True)
-
-    # Fair global normalization across all evaluated schemas, servers, and cloud tiers
-    t_min, t_max = ranked_df["total_time_cost"].min(), ranked_df["total_time_cost"].max()
-    f_min, f_max = ranked_df["total_financial_cost"].min(), ranked_df["total_financial_cost"].max()
-    e_min, e_max = ranked_df["total_environmental_cost"].min(), ranked_df["total_environmental_cost"].max()
-
-    norm_t = (ranked_df["total_time_cost"] - t_min) / (t_max - t_min + 1e-12)
-    norm_f = (ranked_df["total_financial_cost"] - f_min) / (f_max - f_min + 1e-12)
-    norm_e = (ranked_df["total_environmental_cost"] - e_min) / (e_max - e_min + 1e-12)
-    w_t, w_f, w_e = weights
-    ranked_df["global_score"] = w_t * norm_t + w_f * norm_f + w_e * norm_e
-    ranked_df = ranked_df.sort_values("global_score", ascending=True).reset_index(drop=True)
-
-    # Apply relative goal filter
-    if "1% of Fastest" in goal:
-        ranked_df = ranked_df[ranked_df["total_time_cost"] <= t_min * 1.01]
-    elif "Fastest Speed" in goal:
-        ranked_df = ranked_df[ranked_df["total_time_cost"] <= t_min * 1.05]
-    elif "Lowest Financial" in goal:
-        ranked_df = ranked_df[ranked_df["total_financial_cost"] <= f_min * 1.05]
-    elif "Lowest Carbon" in goal:
-        ranked_df = ranked_df[ranked_df["total_environmental_cost"] <= e_min * 1.05]
-
-    best = ranked_df.iloc[0]
-    best_schema = best["xml_file"]
-    best_servers = int(best["servers"])
-    best_cloud = best["cloud_tier"]
-
-    # --- STEP 2: UNIFIED RECOMMENDATION ---
-    st.markdown("###  Recommended Infrastructure & Schema")
+    # --- STEP 2: CLEAR ANSWER BOX ---
+    usable_ram = selected_inst["ram_gb"] * ram_cap
+    usable_ssd = node_ssd_gb * storage_cap
     st.markdown(
-        f"<div style='background:#DCFCE7;border-left:5px solid #16A34A;color:#14532D;padding:14px 18px;border-radius:8px;font-size:15px;margin-bottom:14px'>"
-        f"Deploy <b>{best_servers} servers</b> on <b>{best_cloud}</b> using schema <b>{best_schema}</b>."
+        f"<div style='background:#DCFCE7;border-left:5px solid #16A34A;color:#14532D;padding:14px 18px;border-radius:8px;font-size:15px;margin:12px 0'>"
+        f"You need <b>{rec_servers} servers</b> of <b>{selected_inst['provider']} {selected_inst['instance']}</b>.<br>"
+        f"<span style='font-size:13px'>Why: Your workload needs <b>{vols['working_set_ram_gb']:,.1f} GB RAM</b> and <b>{vols['effective_storage_gb']:,.1f} GB SSD</b>, "
+        f"while each server safely provides <b>{usable_ram:,.1f} GB RAM</b> and <b>{usable_ssd:,.0f} GB SSD</b> (at {int(ram_cap*100)}% limit). "
+        f"Limiting factor: <b>{chosen_row['bottleneck']}</b>.</span>"
         f"</div>",
         unsafe_allow_html=True,
     )
 
-    k1, k2, k3, k4 = st.columns(4)
-    k1.metric("Recommended Servers", f"{best_servers} servers")
-    k2.metric("Expected Latency", f"{best['total_time_cost']:,.2f} s")
-    k3.metric("Estimated Cost", _fmt_eur(best["total_financial_cost"]))
-    k4.metric("Carbon Footprint", f"{best['total_environmental_cost']:,.2f} kg CO2")
+    k1, k2, k3 = st.columns(3)
+    k1.metric("Servers Needed", f"{rec_servers} servers")
+    k2.metric("RAM Needed vs. Server Limit", f"{vols['working_set_ram_gb']:,.1f} GB / {usable_ram:,.1f} GB")
+    k3.metric("Estimated Monthly Cost", f"${chosen_row['est_monthly_usd']:,.2f} / mo")
 
-    # --- STEP 3: TOP 5 ALTERNATIVES ---
-    st.markdown("### Best Combinations")
-    top_df = ranked_df.head(5).copy()
-    display_df = top_df[
-        ["cloud_tier", "xml_file", "servers", "total_time_cost", "total_financial_cost", "total_environmental_cost"]
-    ].copy()
-    display_df.insert(0, "Rank", [f"#{i+1}" for i in range(len(display_df))])
-    display_df.columns = ["Rank", "Cloud Instance (WP2)", "Database Schema", "Servers", "Latency (s)", "Cost (EUR)", "CO2 (kg)"]
-    st.dataframe(
-        display_df.style.format(
+    # --- STEP 3: SERVER COUNTS FOR ALL DATA SIZES -> CONFIG.TXT ---
+    st.markdown("### Server Counts Across All Data Sizes")
+    scale_rows = []
+    computed_servers: set[int] = set()
+    for sp in specs:
+        sp_row = evaluate_sizing_policies(sp, selected_inst, params)
+        matched = sp_row[sp_row["policy"] == internal_policy].iloc[0]
+        srv = int(matched["servers"])
+        computed_servers.add(srv)
+        v_sp = compute_mongo_volumes(sp, params)
+        scale_rows.append(
             {
-                "Latency (s)": "{:,.2f}",
-                "Cost (EUR)": "{:,.2f}",
-                "CO2 (kg)": "{:,.2f}",
+                "Database Size": f"{sp.warehouse_count:,} warehouses",
+                "RAM Needed (GB)": round(v_sp["working_set_ram_gb"], 1),
+                "Disk Needed (GB)": round(v_sp["effective_storage_gb"], 1),
+                "Servers Needed": srv,
+                "Limiting Factor": matched["bottleneck"],
             }
-        ),
-        use_container_width=True,
-        hide_index=True,
-    )
-
-    # --- TRACEABILITY FOOTER & EXPORT ---
-    trace_json = _build_traceability_payload(
-        df_vol=df_vol,
-        source_name=source_name,
-        source_path=source_path,
-        selected_vol=selected_vol,
-        selected_tier=selected_tier_label,
-        goal=goal,
-        candidate_servers=candidate_servers,
-        top_df=top_df,
-    )
-    f_col1, f_col2 = st.columns([3, 1])
-    with f_col1:
-        st.caption(
-            f"Data source: {source_name} ({len(df):,} runs, {df['xml_file'].nunique()} schemas, "
-            f"{len(tiers)} WP2 tiers, candidate range: {candidate_servers[0]}–{candidate_servers[-1]} servers)"
         )
-    with f_col2:
+
+    st.dataframe(pd.DataFrame(scale_rows), use_container_width=True, hide_index=True)
+
+    sorted_servers = sorted(computed_servers)
+    st.caption(f"Ready for `config.txt`: `nbrServers  {'  '.join(str(s) for s in sorted_servers)}`")
+
+    b1, b2 = st.columns([1.2, 1.0])
+    with b1:
+        if st.button("Save These Server Counts to config.txt", type="primary", use_container_width=True):
+            written = apply_servers_to_config(sorted_servers)
+            st.success(f"Saved {written} to Input/config.txt and conf/config.txt!")
+    with b2:
+        trace_payload = json.dumps(
+            {
+                "timestamp_utc": datetime.now(timezone.utc).isoformat(),
+                "wp2_instance": selected_inst,
+                "sizing_rule": policy_choice,
+                "computed_nbrServers": sorted_servers,
+                "scale_breakdown": scale_rows,
+            },
+            indent=2,
+        )
         st.download_button(
-            label="Export Run Traceability (JSON)",
-            data=trace_json,
-            file_name=f"wp1_recommendation_{selected_vol}wh.json",
+            "Download Summary (JSON)",
+            data=trace_payload,
+            file_name="wp1_cluster_sizing.json",
             mime="application/json",
             use_container_width=True,
         )
