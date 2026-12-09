@@ -178,6 +178,10 @@ def render() -> None:
     scenarios = st.session_state["scenarios"]
     df_full = _load_full_df()
 
+    if df_full.empty or not all(c in df_full.columns for c in METRIC_OPTIONS):
+        st.warning("No cost data.")
+        return
+
     for col in METRIC_OPTIONS:
         if col in df_full.columns:
             df_full[col] = pd.to_numeric(df_full[col], errors="coerce")
