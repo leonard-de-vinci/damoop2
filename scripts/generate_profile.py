@@ -108,6 +108,12 @@ def _patch_config(text: str, customer_count: int, order_count: int) -> str:
     return "".join(out)
 
 
+def _read_raw(path: Path) -> str:
+    """Read a file without converting its line endings (works on Python 3.12)."""
+    with open(path, encoding="utf-8", newline="") as f:
+        return f.read()
+
+
 def generate_profile(spec: dict[str, Any], dest: Path) -> None:
     """Write a complete profile directory at `dest` based on `spec`.
 
@@ -116,17 +122,17 @@ def generate_profile(spec: dict[str, Any], dest: Path) -> None:
     """
     dest.mkdir(parents=True, exist_ok=True)
 
-    keys_src = (TEMPLATE_DIR / "keys.txt").read_text(encoding="utf-8", newline="")
+    keys_src = _read_raw(TEMPLATE_DIR / "keys.txt")
     (dest / "keys.txt").write_bytes(
         _patch_keys(keys_src, spec["selectivities"]).encode("utf-8")
     )
 
-    idx_src = (TEMPLATE_DIR / "index.txt").read_text(encoding="utf-8", newline="")
+    idx_src = _read_raw(TEMPLATE_DIR / "index.txt")
     (dest / "index.txt").write_bytes(
         _patch_index(idx_src, spec["index_flags"]).encode("utf-8")
     )
 
-    cfg_src = (TEMPLATE_DIR / "config.txt").read_text(encoding="utf-8", newline="")
+    cfg_src = _read_raw(TEMPLATE_DIR / "config.txt")
     (dest / "config.txt").write_bytes(
         _patch_config(cfg_src, spec["customer_count"], spec["order_count"]).encode("utf-8")
     )
