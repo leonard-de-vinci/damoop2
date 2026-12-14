@@ -187,7 +187,7 @@ page_subtitles = {
     "Cost Analysis":       "Visualize and compare cost results",
     "Signature Viewer":    "Draw, navigate and compare the generated data models",
     "Scenario Analysis":   "Create parameter variations and compare model rankings",
-    "Cluster Sizing":      "Optimize server count and schema under SLA, budget, and CO2 limits",
+    "Cluster Sizing":      "Find the exact number of servers your database needs.",
     "Profile Sweep":       "Generate parametric profiles for ML training data",
     "Predict":             "Live cost prediction from schema + workload (trained model)",
     "Cloud Providers":     "Cloud prices, data centers and DaMoOp constants",

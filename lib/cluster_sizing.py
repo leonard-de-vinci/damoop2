@@ -32,7 +32,6 @@ class MongoSizingParams:
     storage_utilization_cap: float = 0.60      # Max 60% of VM SSD used after compression
     replication_factor: int = 3                # MongoDB default 3-member replica set
     ha_multiplier: int = 2                     # Supervisor baseline x2 HA/failover multiplier
-    node_ssd_gb: float = 500.0                 # Assumed SSD per node (since WP2 schema lacks ssd_gb)
 
 
 def load_wp2_instances(db_path: Path | str = "providers_db/providers.db") -> list[dict[str, Any]]:
@@ -57,10 +56,11 @@ def load_wp2_instances(db_path: Path | str = "providers_db/providers.db") -> lis
         rows = conn.execute(
             """
             SELECT providers.name, regions.city, regions.code, instance_types.name,
-                   instance_types.vcpu, instance_types.ram_gb, prices.usd_per_hour
-            FROM prices
-            JOIN regions ON prices.region_id = regions.region_id
-            JOIN instance_types ON prices.instance_id = instance_types.instance_id
+                   instance_types.vcpu, instance_types.ram_gb, instance_types.storage_gb,
+                   instance_types.storage_type, latest_prices.price_per_hour, latest_prices.currency
+            FROM latest_prices
+            JOIN regions ON latest_prices.region_id = regions.region_id
+            JOIN instance_types ON latest_prices.instance_id = instance_types.instance_id
             JOIN providers ON regions.provider_id = providers.provider_id
             ORDER BY providers.name, regions.city, instance_types.ram_gb, instance_types.vcpu
             """
@@ -69,17 +69,23 @@ def load_wp2_instances(db_path: Path | str = "providers_db/providers.db") -> lis
         conn.close()
 
     instances: list[dict[str, Any]] = []
-    for prov, city, code, inst, vcpu, ram_gb, price in rows:
+    for prov, city, code, inst, vcpu, ram_gb, storage_gb, storage_type, price, currency in rows:
+        p_val = float(price)
+        eur_hr = (p_val * 0.92) if str(currency).upper() == "USD" else p_val
+        stype = str(storage_type or "")
+        wp2_ssd_gb = float(storage_gb) if (storage_gb is not None and float(storage_gb) > 0) else None
         instances.append(
             {
-                "label": f"{prov} {inst} ({city}) — {int(vcpu)} vCPU / {float(ram_gb):g} GB RAM (${float(price):.4f}/h)",
+                "label": f"{inst} ({city}) - {int(vcpu)} vCPU, {float(ram_gb):g} GB RAM (€{eur_hr:.4f}/h)",
                 "provider": str(prov),
                 "city": str(city),
                 "region_code": str(code),
                 "instance": str(inst),
                 "vcpu": int(vcpu),
                 "ram_gb": float(ram_gb),
-                "usd_per_hour": float(price),
+                "storage_gb": wp2_ssd_gb,
+                "storage_type": stype,
+                "usd_per_hour": round(eur_hr, 6),
             }
         )
     return instances
@@ -220,39 +226,41 @@ def evaluate_sizing_policies(
     """Compute pre-simulation #servers across formal MongoDB Atlas & supervisor policies."""
     vols = compute_mongo_volumes(spec, params)
     vm_ram_gb = float(instance["ram_gb"])
-    vm_ssd_gb = float(params.node_ssd_gb)
+    wp2_ssd = instance.get("storage_gb")
+    has_fixed_ssd = wp2_ssd is not None and float(wp2_ssd) > 0
     hourly_usd = float(instance.get("usd_per_hour", 0.0))
 
     usable_ram_gb = max(0.1, vm_ram_gb * params.ram_utilization_cap)
-    usable_ssd_gb = max(1.0, vm_ssd_gb * params.storage_utilization_cap)
+    usable_ssd_gb = max(1.0, float(wp2_ssd) * params.storage_utilization_cap) if has_fixed_ssd else None
 
     vol_db = vols["effective_storage_gb"]
     ws_ram = vols["working_set_ram_gb"]
 
     # Policy 1: Supervisor's Exact Baseline Equation
-    # #servers = max(ceil((vol_DB * 3) / capacity_storage), ceil(vol_DB / capacity_RAM)) * 2
-    p1_storage_shards = math.ceil((vol_db * params.replication_factor) / usable_ssd_gb)
+    p1_storage_shards = math.ceil((vol_db * params.replication_factor) / usable_ssd_gb) if usable_ssd_gb else 0
     p1_ram_shards = math.ceil(vol_db / usable_ram_gb)
     p1_servers = max(1, max(p1_storage_shards, p1_ram_shards) * params.ha_multiplier)
-    p1_bottleneck = "Storage (SSD)" if p1_storage_shards >= p1_ram_shards else "Memory (RAM)"
+    p1_bottleneck = "Local SSD (WP2)" if (usable_ssd_gb and p1_storage_shards >= p1_ram_shards) else "Memory (RAM)"
 
     # Policy 2: MongoDB Atlas Warm-Start Working-Set Policy (60% RAM + 60% Compressed Storage)
-    p2_storage_shards = math.ceil((vol_db * params.replication_factor) / usable_ssd_gb)
+    p2_storage_shards = math.ceil((vol_db * params.replication_factor) / usable_ssd_gb) if usable_ssd_gb else 0
     p2_ram_shards = math.ceil(ws_ram / usable_ram_gb)
     p2_servers = max(1, max(p2_storage_shards, p2_ram_shards) * params.ha_multiplier)
-    p2_bottleneck = "Storage (SSD)" if p2_storage_shards >= p2_ram_shards else "Warm-Start RAM"
+    p2_bottleneck = "Local SSD (WP2)" if (usable_ssd_gb and p2_storage_shards >= p2_ram_shards) else "Warm-Start RAM"
 
     # Policy 3: MongoDB Sharded Replica-Set Topology (Shards x RF=3, no extra x2)
-    p3_shards = max(1, max(math.ceil(vol_db / usable_ssd_gb), math.ceil(ws_ram / usable_ram_gb)))
+    p3_s_shards = math.ceil(vol_db / usable_ssd_gb) if usable_ssd_gb else 0
+    p3_r_shards = math.ceil(ws_ram / usable_ram_gb)
+    p3_shards = max(1, max(p3_s_shards, p3_r_shards))
     p3_servers = p3_shards * params.replication_factor
-    p3_bottleneck = "Storage (SSD)" if math.ceil(vol_db / usable_ssd_gb) >= math.ceil(ws_ram / usable_ram_gb) else "Warm-Start RAM"
+    p3_bottleneck = "Local SSD (WP2)" if (usable_ssd_gb and p3_s_shards >= p3_r_shards) else "Warm-Start RAM"
 
     # Policy 4: Hot-Index / Partial Working Set (Indexes + 25% Hot Docs in RAM)
     hot_ws_ram = (vols["bson_data_gb"] * 0.25) + vols["raw_index_gb"]
-    p4_storage_shards = math.ceil((vol_db * params.replication_factor) / usable_ssd_gb)
+    p4_storage_shards = math.ceil((vol_db * params.replication_factor) / usable_ssd_gb) if usable_ssd_gb else 0
     p4_ram_shards = math.ceil(hot_ws_ram / usable_ram_gb)
     p4_servers = max(1, max(p4_storage_shards, p4_ram_shards) * params.ha_multiplier)
-    p4_bottleneck = "Storage (SSD)" if p4_storage_shards >= p4_ram_shards else "Hot-Set RAM"
+    p4_bottleneck = "Local SSD (WP2)" if (usable_ssd_gb and p4_storage_shards >= p4_ram_shards) else "Hot-Set RAM"
 
     rows = [
         {
@@ -276,7 +284,7 @@ def evaluate_sizing_policies(
         {
             "policy": "P3: Sharded Replica-Set Topology (Shards * RF=3)",
             "servers": int(p3_servers),
-            "storage_shards": int(math.ceil(vol_db / usable_ssd_gb)),
+            "storage_shards": int(p3_s_shards),
             "ram_shards": int(math.ceil(ws_ram / usable_ram_gb)),
             "bottleneck": p3_bottleneck,
             "est_hourly_usd": round(p3_servers * hourly_usd, 4),
