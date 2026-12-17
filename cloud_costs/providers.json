@@ -38,16 +38,17 @@
       "reference_vm": {
         "type": "Standard_B2s",
         "vcpu": 2,
-        "ram_gb": 4,
+        "ram_gb": 4.0,
         "class": "burstable",
         "note": "Même VM que serverInfo.json. Variante vCPU dédiés : Standard_D2als_v6, 0,0847 €/h"
       },
       "nosql_vm": {
         "type": "Standard_D4as_v5",
+        "vcpu": 4,
+        "ram_gb": 16.0,
         "price_eur_h": 0.1813,
         "mode": "api",
-        "vcpu": 4,
-        "ram_gb": 16
+        "date": "2026-11-13"
       },
       "sovereignty": {
         "hq": "États-Unis (Microsoft Corp.)",
@@ -61,7 +62,8 @@
           "unit": "EUR/h",
           "source": "https://prices.azure.com/api/retail/prices",
           "date": "2026-11-13",
-          "mode": "api"
+          "mode": "api",
+          "note": "Standard_B2s ; catalogue_vm.csv"
         },
         "cssdF": {
           "value": 1.0176,
@@ -168,15 +170,16 @@
       "reference_vm": {
         "type": "t3a.medium",
         "vcpu": 2,
-        "ram_gb": 4,
+        "ram_gb": 4.0,
         "class": "burstable"
       },
       "nosql_vm": {
         "type": "m6i.xlarge",
+        "vcpu": 4,
+        "ram_gb": 16.0,
         "price_eur_h": 0.202678,
         "mode": "api",
-        "vcpu": 4,
-        "ram_gb": 16
+        "date": "2026-11-13"
       },
       "sovereignty": {
         "hq": "États-Unis (Amazon.com, Inc.)",
@@ -191,7 +194,7 @@
           "source": "https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonEC2/current/eu-west-3/index.csv",
           "date": "2026-11-13",
           "mode": "api",
-          "note": "0.0425 USD × 0.904814 (BCE 2026-11-13)"
+          "note": "0.0425 USD × 0.904814 (BCE) ; t3a.medium ; catalogue_vm.csv"
         },
         "cssdF": {
           "value": 0.92292,
@@ -298,16 +301,17 @@
       "reference_vm": {
         "type": "e2-medium",
         "vcpu": 2,
-        "ram_gb": 4,
+        "ram_gb": 4.0,
         "class": "shared-core",
         "note": "2 vCPU partagés, 1 vCPU soutenu au total"
       },
       "nosql_vm": {
         "type": "e2-standard-4",
-        "price_eur_h": 0.140664,
-        "mode": "page",
         "vcpu": 4,
-        "ram_gb": 16
+        "ram_gb": 16.0,
+        "price_eur_h": 0.140666,
+        "mode": "page",
+        "date": "2026-11-13"
       },
       "sovereignty": {
         "hq": "États-Unis (Alphabet Inc.)",
@@ -322,7 +326,7 @@
           "source": "https://cloud.google.com/products/compute/pricing/general-purpose",
           "date": "2026-11-13",
           "mode": "page",
-          "note": "0.038866 USD × 0.904814 (BCE 2026-11-13)"
+          "note": "0.038866 USD × 0.904814 (BCE) ; e2-medium ; catalogue_vm.csv"
         },
         "cssdF": {
           "value": 0.844008,
@@ -429,15 +433,16 @@
       "reference_vm": {
         "type": "BASIC3-X2C-4G",
         "vcpu": 2,
-        "ram_gb": 4,
+        "ram_gb": 4.0,
         "class": "shared-vcpu"
       },
       "nosql_vm": {
         "type": "BASIC3-X4C-16G",
+        "vcpu": 4,
+        "ram_gb": 16.0,
         "price_eur_h": 0.11845,
         "mode": "api",
-        "vcpu": 4,
-        "ram_gb": 16
+        "date": "2026-11-13"
       },
       "sovereignty": {
         "hq": "France (groupe iliad)",
@@ -451,7 +456,8 @@
           "unit": "EUR/h",
           "source": "https://api.scaleway.com/product-catalog/v2alpha1/public-catalog/products",
           "date": "2026-11-13",
-          "mode": "api"
+          "mode": "api",
+          "note": "BASIC3-X2C-4G ; catalogue_vm.csv"
         },
         "cssdF": {
           "value": 0.946776,
@@ -558,16 +564,17 @@
       "reference_vm": {
         "type": "c3-4",
         "vcpu": 2,
-        "ram_gb": 4,
+        "ram_gb": 4.0,
         "class": "compute",
         "note": "plus petite Gen 3 en 2 vCPU / 4 Go ; usage général équivalent : b3-8 (8 Go)"
       },
       "nosql_vm": {
         "type": "b3-16",
+        "vcpu": 4,
+        "ram_gb": 16.0,
         "price_eur_h": 0.1023,
         "mode": "api",
-        "vcpu": 4,
-        "ram_gb": 16
+        "date": "2026-11-13"
       },
       "sovereignty": {
         "hq": "France (Roubaix)",
@@ -581,7 +588,8 @@
           "unit": "EUR/h",
           "source": "https://eu.api.ovh.com/v1/order/catalog/public/cloud?ovhSubsidiary=FR",
           "date": "2026-11-13",
-          "mode": "api"
+          "mode": "api",
+          "note": "c3-4 ; catalogue_vm.csv"
         },
         "cssdF": {
           "value": 1.0968,
