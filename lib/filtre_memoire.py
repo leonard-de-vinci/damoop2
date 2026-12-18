@@ -164,11 +164,13 @@ def n_min(
 # par parametres_bdd.csv (Geani), avec leurs sources.
 
 def memoire_cassandra(ram_go: float) -> float:
-    """Mémoire disponible pour le cache de pages de l'OS sous Cassandra :
-    RAM − tas JVM − ~1 Go pour l'OS.
-    Tas par défaut (cassandra-env.sh) : max(min(RAM/2, 1 Go), min(RAM/4, 8 Go))."""
-    tas = max(min(ram_go / 2, 1.0), min(ram_go / 4, 8.0))
-    return max(ram_go - tas - 1.0, 0.25)
+    """Mémoire retenue pour Cassandra (parametres_bdd.csv, Geani) :
+    RAM − heap Java (50 % de la RAM) − réserve OS (1 Go sous 8 Go de RAM, 2 Go sinon).
+    Donne 1 Go pour une VM de 4 Go et 6 Go pour une VM de 16 Go.
+    Hypothèse de simulation, pas une mesure."""
+    heap = 0.5 * ram_go
+    reserve_os = 1.0 if ram_go < 8 else 2.0
+    return max(ram_go - heap - reserve_os, 0.25)
 
 
 @dataclass
@@ -177,39 +179,39 @@ class Politique:
     base: str
     type_dim: str                 # "noeuds" ou "serverless"
     mem_utile: callable | None    # RAM VM (Go) -> mémoire utilisable (Go)
-    compression: float            # taille compressée / brute (PROVISOIRE)
-    surcout_format: float         # BSON, métadonnées... (PROVISOIRE)
-    marge_compactage: float       # espace libre exigé par le compactage
+    compression: float            # taille compressée / brute (1 = aucun gain supposé)
+    surcout_format: float         # journal, oplog, métadonnées... (1 = neutre, non mesuré)
+    reserve_disque: float         # part du disque à garder libre (compactage, etc.)
     copies: int
     note: str = ""
 
 
+# Valeurs de parametres_bdd.csv (Geani, version 1 du 18/12/2026).
+# Compression et surcoûts à 1 : aucun gain ni surcoût supposé sans mesure.
 POLITIQUES = {
     "mongodb": Politique(
         "MongoDB (WiredTiger, snappy)", "MongoDB", "noeuds", cache_wiredtiger,
-        compression=0.5, surcout_format=1.1, marge_compactage=1.0, copies=3,
-        note="replica set de 3 membres"),
-    "mongodb_zstd": Politique(
-        "MongoDB (WiredTiger, zstd)", "MongoDB", "noeuds", cache_wiredtiger,
-        compression=0.35, surcout_format=1.1, marge_compactage=1.0, copies=3,
-        note="même cache, compression plus forte"),
+        compression=1.0, surcout_format=1.0, reserve_disque=0.30, copies=3,
+        note="replica set de 3 membres ; réserve disque 30 % (hypothèse)"),
     "cassandra_stcs": Politique(
         "Cassandra (STCS, LZ4)", "Cassandra", "noeuds", memoire_cassandra,
-        compression=0.5, surcout_format=1.0, marge_compactage=1.5, copies=3,
-        note="compactage par taille : grosse marge disque"),
-    "cassandra_lcs": Politique(
-        "Cassandra (LCS, LZ4)", "Cassandra", "noeuds", memoire_cassandra,
-        compression=0.5, surcout_format=1.0, marge_compactage=1.1, copies=3,
-        note="compactage par niveaux : petite marge disque"),
+        compression=1.0, surcout_format=1.0, reserve_disque=0.50, copies=3,
+        note="RF = 3 ; réserve disque 50 % (hypothèse prudente STCS)"),
     "firestore": Politique(
         "Firebase Firestore", "Firestore", "serverless", None,
-        compression=1.0, surcout_format=1.0, marge_compactage=1.0, copies=1,
+        compression=1.0, surcout_format=1.0, reserve_disque=0.0, copies=1,
         note="serverless : pas de nœuds à choisir, réplication gérée"),
     "snowflake": Politique(
         "Snowflake", "Snowflake", "serverless", None,
-        compression=0.3, surcout_format=1.0, marge_compactage=1.0, copies=1,
-        note="stockage colonne compressé ; calcul en tailles d'entrepôt (XS, S...)"),
+        compression=1.0, surcout_format=1.0, reserve_disque=0.0, copies=1,
+        note="serverless ; calcul en tailles d'entrepôt (XS, S...) ; compression non supposée"),
 }
+
+
+def taux_disque_effectif(taux_disque: float, reserve_disque: float) -> float:
+    """Convention proposée par Geani pour ne pas compter deux fois la marge disque :
+    seuil effectif = min(taux maximal, 1 − réserve disque)."""
+    return min(taux_disque, 1.0 - reserve_disque)
 
 
 def dimensionner_politiques(
@@ -253,8 +255,9 @@ def dimensionner_politiques(
                         part_chaude=h, index_go=index_go,
                         mem_utile_noeud_go=p.mem_utile(ram),
                         compression=p.compression,
-                        surcout_format=p.surcout_format * p.marge_compactage,
-                        copies=c, taux_ram=taux_ram, taux_disque=taux_disque,
+                        surcout_format=p.surcout_format,
+                        copies=c, taux_ram=taux_ram,
+                        taux_disque=taux_disque_effectif(taux_disque, p.reserve_disque),
                         memoire_par_copie=memoire_par_copie,
                     )
                     lignes.append({
@@ -353,7 +356,7 @@ def demo() -> list[dict]:
         lignes.append({"analyse": "taux_ram", "cas": label, "vm": "B2s (4 Go)",
                        "taux_ram": t, **r.as_dict()})
 
-    print("\n=== Politiques de stockage (5 Go, part chaude 100 %, valeurs provisoires) ===")
+    print("\n=== Politiques de stockage (5 Go, part chaude 100 %, paramètres de Geani) ===")
     print(f"{'Rang':>4} {'Politique':<30} {'VM':<11} {'Nœuds':>5} {'Shards':>6} "
           f"{'Disque Go':>9} {'RAM tot.':>8}  Active")
     for l in dimensionner_politiques(5, VM_PROVISOIRES):

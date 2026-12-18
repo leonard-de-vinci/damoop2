@@ -1,6 +1,6 @@
 # Filtre mémoire et disque : premiers résultats
 
-Les résultats viennent de `filtre_memoire.py`. Les valeurs sont provisoires jusqu'au jour 3.
+Les résultats viennent de `filtre_memoire.py`. Les paramètres MongoDB et Cassandra viennent de la tâche 3 (Geani). Les index et le catalogue de machines restent à intégrer.
 
 ## Hypothèses provisoires (à remplacer par les fichiers de l'équipe)
 
@@ -44,22 +44,18 @@ En dessous de 50 % de part chaude, le plancher des 3 copies décide seul. Avec u
 
 L'arrondi au multiple de 3 lisse l'effet : de 60 % à 80 %, on reste à 6 nœuds.
 
-## Plusieurs politiques de stockage (demande du prof)
+## Plusieurs politiques de stockage (paramètres de Geani, tâche 3)
 
-`dimensionner_politiques()` calcule un dimensionnement pour chaque combinaison politique × VM × part chaude × copies, puis classe les résultats. Le classement suit le coût horaire si le catalogue de Malo fournit les prix, sinon la RAM totale provisionnée. Exemple avec 5 Go et une part chaude de 100 % (valeurs provisoires) :
+La mémoire utilisable par nœud est le cache WiredTiger pour MongoDB. Pour Cassandra, c'est la RAM moins le heap Java (50 %) et une réserve système de 1 ou 2 Go. Aucun gain de compression n'est supposé. Le seuil disque effectif vaut min(60 %, 1 − réserve disque) : 60 % pour MongoDB (réserve de 30 %), 50 % pour Cassandra (réserve de 50 %, STCS).
 
-| Politique | B2s : nœuds / disque | VM 16 Go : nœuds / disque |
-|---|---|---|
-| MongoDB, snappy | 6 / 8,3 Go | 3 / 8,3 Go |
-| MongoDB, zstd | 6 / 5,8 Go | 3 / 5,8 Go |
-| Cassandra, STCS | 6 / 11,3 Go | 3 / 11,3 Go |
-| Cassandra, LCS | 6 / 8,3 Go | 3 / 8,3 Go |
-| Firestore | serverless : 5 Go stockés | |
-| Snowflake | serverless : 1,5 Go stockés (compression en colonnes) | |
+| Politique | Mémoire utilisable (4 / 16 Go) | B2s 4 Go | VM 16 Go |
+|---|---|---|---|
+| MongoDB (WiredTiger, snappy) | 1,5 / 7,5 Go | 6 nœuds | 3 nœuds |
+| Cassandra (STCS, LZ4) | 1 / 6 Go | 9 nœuds | 3 nœuds |
+| Firestore | serverless | 5 Go stockés | – |
+| Snowflake | serverless | 5 Go stockés | – |
 
-À ce volume, la mémoire décide pour toutes les politiques. La politique change surtout le disque. Elle comptera davantage pour TPC-C à grand volume.
-
-Firestore et Snowflake n'ont pas de nœuds à choisir : le filtre nœuds ne s'y applique pas. Pour eux, il faudra un modèle de coût à l'usage (stockage plus opérations ou crédits).
+Ces résultats concordent avec le rapport de la tâche 3. Le disque (15 Go répliqués) n'est limitant dans aucun cas.
 
 ## Pour la suite
 
