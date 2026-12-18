@@ -1,0 +1,23 @@
+analyse,cas,vm,base,contrainte_active,copies,cout_horaire,n_disque,n_memoire,noeuds,note,occupation_disque,occupation_ram,part_chaude,ram_totale_go,rang,shards,stockage_total_go,taux_ram,working_set_go
+diapo08,"Ancienne lecture (mém. × copies), 60 %",B2s (4 Go),,mémoire,3,,1,17,18,,0.026,0.556,,,,6,15.0,,5.0
+diapo08,"Notre lecture (WS une fois), 60 %",B2s (4 Go),,mémoire,3,,1,6,6,,0.078,0.556,,,,2,15.0,,5.0
+part_chaude,"B2s (4 Go), part chaude 100%",B2s (4 Go),,mémoire,3,,1,6,6,,0.078,0.556,1.0,,,2,15.0,,5.0
+part_chaude,"B2s (4 Go), part chaude 50%",B2s (4 Go),,mémoire,3,,1,3,3,,0.156,0.556,0.5,,,1,15.0,,2.5
+part_chaude,"B2s (4 Go), part chaude 20%",B2s (4 Go),,copies,3,,1,2,3,,0.156,0.222,0.2,,,1,15.0,,1.0
+part_chaude,"VM 16 Go, part chaude 100%",VM 16 Go,,copies,3,,1,2,3,,0.039,0.222,1.0,,,1,15.0,,5.0
+part_chaude,"VM 16 Go, part chaude 50%",VM 16 Go,,copies,3,,1,1,3,,0.039,0.111,0.5,,,1,15.0,,2.5
+part_chaude,"VM 16 Go, part chaude 20%",VM 16 Go,,copies,3,,1,1,3,,0.039,0.044,0.2,,,1,15.0,,1.0
+taux_ram,"B2s, taux RAM 50%",B2s (4 Go),,mémoire,3,,1,7,9,,0.052,0.37,,,,3,15.0,0.5,5.0
+taux_ram,"B2s, taux RAM 60%",B2s (4 Go),,mémoire,3,,1,6,6,,0.078,0.556,,,,2,15.0,0.6,5.0
+taux_ram,"B2s, taux RAM 70%",B2s (4 Go),,mémoire,3,,1,5,6,,0.078,0.556,,,,2,15.0,0.7,5.0
+taux_ram,"B2s, taux RAM 80%",B2s (4 Go),,mémoire,3,,1,5,6,,0.078,0.556,,,,2,15.0,0.8,5.0
+politiques,"MongoDB (WiredTiger, snappy)",B2s (4 Go),MongoDB,mémoire,3,,,,6,replica set de 3 membres,0.043,0.556,1.0,24,1,2,8.25,,
+politiques,"MongoDB (WiredTiger, zstd)",B2s (4 Go),MongoDB,mémoire,3,,,,6,"même cache, compression plus forte",0.03,0.556,1.0,24,2,2,5.775,,
+politiques,"Cassandra (STCS, LZ4)",B2s (4 Go),Cassandra,mémoire,3,,,,6,compactage par taille : grosse marge disque,0.059,0.417,1.0,24,3,2,11.25,,
+politiques,"Cassandra (LCS, LZ4)",B2s (4 Go),Cassandra,mémoire,3,,,,6,compactage par niveaux : petite marge disque,0.043,0.417,1.0,24,4,2,8.25,,
+politiques,"MongoDB (WiredTiger, snappy)",VM 16 Go,MongoDB,copies,3,,,,3,replica set de 3 membres,0.021,0.222,1.0,48,5,1,8.25,,
+politiques,"MongoDB (WiredTiger, zstd)",VM 16 Go,MongoDB,copies,3,,,,3,"même cache, compression plus forte",0.015,0.222,1.0,48,6,1,5.775,,
+politiques,"Cassandra (STCS, LZ4)",VM 16 Go,Cassandra,copies,3,,,,3,compactage par taille : grosse marge disque,0.029,0.152,1.0,48,7,1,11.25,,
+politiques,"Cassandra (LCS, LZ4)",VM 16 Go,Cassandra,copies,3,,,,3,compactage par niveaux : petite marge disque,0.021,0.152,1.0,48,8,1,8.25,,
+politiques,Firebase Firestore,-,Firestore,-,gérées,,,,,"serverless : pas de nœuds à choisir, réplication gérée",,,,,,,5.0,,
+politiques,Snowflake,-,Snowflake,-,gérées,,,,,"stockage colonne compressé ; calcul en tailles d'entrepôt (XS, S...)",,,,,,,1.5,,
