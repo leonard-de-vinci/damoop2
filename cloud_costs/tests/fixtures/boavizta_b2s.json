@@ -1,0 +1,55 @@
+{
+ "impacts": {
+  "gwp": {
+   "unit": "kgCO2eq",
+   "description": "Total climate change",
+   "embedded": {
+    "value": 18.0,
+    "min": 11.13,
+    "max": 27.41,
+    "warnings": [
+     "End of life is not included in the calculation"
+    ]
+   },
+   "use": {
+    "value": 42.0,
+    "min": 8.143,
+    "max": 68.41
+   }
+  }
+ },
+ "verbose": {
+  "avg_power": {
+   "value": 8.166987884615386,
+   "status": "COMPLETED",
+   "unit": "W",
+   "min": 1.5808971153846154,
+   "max": 13.280894230769233
+  },
+  "hours_life_time": {
+   "value": 52560.0,
+   "status": "COMPLETED",
+   "unit": "hours",
+   "source": "from device",
+   "min": 52560.0,
+   "max": 52560.0
+  },
+  "gwp_factor": {
+   "value": 0.098,
+   "status": "COMPLETED",
+   "unit": "kg CO2eq/kWh",
+   "source": "https://www.sciencedirect.com/science/article/pii/S0306261921012149",
+   "min": 0.098,
+   "max": 0.098
+  },
+  "vcpu": {
+   "value": 2.0,
+   "status": "ARCHETYPE"
+  },
+  "memory": {
+   "value": 4.0,
+   "status": "ARCHETYPE",
+   "unit": "GB"
+  }
+ }
+}
